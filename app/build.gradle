@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'pk.livetv.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'pk.livetv.app'
+        minSdk 21
+        targetSdk 35
+        versionCode((findProperty('build') ?: '1') as Integer)
+        versionName "1.${findProperty('build') ?: '1'}"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

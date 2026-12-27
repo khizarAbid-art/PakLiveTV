@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Pak Live TV</title>
+<style>
+/* 1rem = 1/60 of the screen width, so it looks the same on every TV */
+html{font-size:1.6667vw}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:transparent;color:#f4efdf;font-family:Roboto,"Noto Sans",sans-serif;height:100vh;overflow:hidden;cursor:none}
+.ur{font-family:"Noto Nastaliq Urdu","Noto Naskh Arabic",serif;direction:rtl}
+#home{background:#08261e;position:absolute;top:0;left:0;right:0;bottom:0}
+#band{height:.75rem;background:
+ linear-gradient(135deg,#e2482d 25%,transparent 25%) 0 0/1.5rem .75rem,
+ linear-gradient(225deg,#e2482d 25%,transparent 25%) 0 0/1.5rem .75rem,
+ #f5b82e}
+header{height:5rem;padding:0 3rem;display:flex;align-items:center;justify-content:space-between}
+header h1{font-size:1.75rem;font-weight:700}
+#clock{font-size:1.5rem;font-variant-numeric:tabular-nums}
+#view{position:absolute;top:5.75rem;left:0;right:0;bottom:2.75rem;overflow:hidden}
+#list{padding:.5rem 3rem 3rem;transition:transform .18s ease-out}
+h2{font-size:1.1rem;font-weight:500;color:#a9c9b8;margin:0 0 .6rem}
+.grid{display:flex;flex-wrap:wrap;margin:0 -.4rem 1.2rem}
+.tile{position:relative;width:20%;height:7.6rem;padding:.4rem}
+.in{height:100%;border-radius:.5rem;background:#12392e;padding:.55rem .8rem;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.top{display:flex;justify-content:space-between;font-size:.9rem;color:#a9c9b8;height:1.1rem}
+.tile .ur{font-size:1.3rem;line-height:2.5rem;white-space:nowrap}
+.tile .en{font-size:1rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.on{z-index:2}
+.tile.on .in{background:#f5b82e;color:#1d1503;transform:scale(1.07);transition:transform .12s ease-out}
+.tile.on .top{color:#1d1503}
+footer{position:absolute;bottom:0;left:0;right:0;height:2.75rem;padding:0 3rem;display:flex;align-items:center;font-size:.95rem;color:#a9c9b8;background:#08261e}
+footer span{margin-right:2rem}
+footer b{color:#f4efdf;font-weight:500}
+#play{position:absolute;top:0;left:0;right:0;bottom:0;background:#000;display:none}
+#stage,#stage iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
+#shield{position:absolute;top:0;left:0;right:0;bottom:0}
+#msg{position:absolute;top:35%;left:0;right:0;text-align:center;font-size:1.6rem;padding:0 8rem;line-height:1.4}
+#bar{position:absolute;left:0;right:0;bottom:0;padding:1.2rem 3rem 1.6rem;background:rgba(8,38,30,.95);display:none;align-items:center;justify-content:space-between}
+#bar .who{display:flex;align-items:center}
+#bnum{font-size:2.6rem;font-weight:700;color:#f5b82e;margin-right:1.4rem;min-width:3.2rem}
+#bur{font-size:1.4rem;line-height:2.6rem;text-align:left}
+#ben{font-size:1.2rem;font-weight:500}
+#acts{display:flex}
+.act{margin-left:.7rem;padding:.7rem 1.2rem;border-radius:.4rem;background:#1b4b3d;font-size:1.05rem;white-space:nowrap}
+.act.on{background:#f5b82e;color:#1d1503}
+#bar .who{min-width:0;flex:1}#bar .who>div:last-child{min-width:0;flex:1;padding-right:1.5rem}
+#btag{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.95rem;color:#a9c9b8;margin-top:.15rem}
+#guide{position:absolute;top:0;left:0;bottom:0;width:22rem;background:rgba(8,38,30,.96);overflow:hidden;display:none}
+#rows{padding:1.5rem 0;transition:transform .12s ease-out}
+.row{display:flex;align-items:center;height:3rem;margin:0 1.5rem;padding:0 1rem;border-radius:.4rem;font-size:1.15rem}
+.row b{width:2.6rem;font-weight:500;color:#a9c9b8}
+.row.on,.row.on b{background:#f5b82e;color:#1d1503}
+#dial{position:absolute;top:2rem;right:3rem;font-size:3.5rem;font-weight:700;color:#f5b82e;background:rgba(8,38,30,.95);padding:.4rem 1.3rem;border-radius:.5rem;display:none}
+</style>
+</head>
+<body>
+<div id="home">
+  <div id="band"></div>
+  <header><h1>Pak Live TV</h1><div id="clock"></div></header>
+  <div id="view"><div id="list"></div></div>
+  <footer><span><b>OK</b> Watch</span><span><b>Hold OK</b> Add to or remove from favourites</span><span><b>0–9</b> Go to channel</span><span><b>Left</b> Channel list while watching</span></footer>
+</div>
+<div id="play">
+  <div id="stage"></div><div id="shield"></div><div id="msg"></div>
+  <div id="bar">
+    <div class="who"><div id="bnum"></div><div><div id="bur" class="ur"></div><div id="ben"></div><div id="btag"></div></div></div>
+    <div id="acts"></div>
+  </div>
+  <div id="guide"><div id="rows"></div></div>
+</div>
+<div id="dial"></div>
+<script src="channels.js"></script>
+<script>
+var COLS = 5, $ = function (i) { return document.getElementById(i); };
+var app = window.Android || null;
+var all = [], favs = [], secs = [], s = 0, i = 0;
+var mode = "home", cur = null, token = 0, player = null, apiReady = false, wantId = "", vid = "";
+var act = 0, acts = [], barTimer, watchTimer, dialTimer, dialed = "", failed = false, retries = 0;
+var ep = null, played = {}, spot = {}, ids = {};
+var prev = null, focus = false, g = -1, zapTimer, eps = false, site = false, bad = 0;
+
+(function () {
+  var n = 0;
+  CHANNELS.forEach(function (g) { g.items.forEach(function (c) { if (c.yt) { c.no = ++n; all.push(c); } }); });
+  try { favs = JSON.parse(localStorage.getItem("favs") || "[]"); } catch (e) { favs = []; }
+})();
+
+/* ---------- home ---------- */
+function build() {
+  secs = [];
+  var f = all.filter(function (c) { return favs.indexOf(c.yt) >= 0; });
+  if (f.length) secs.push({ cat: "Favourites", items: f });
+  secs = secs.concat(CHANNELS);
+  var list = $("list"); list.innerHTML = "";
+  secs.forEach(function (g) {
+    var h = document.createElement("h2"); h.textContent = g.cat; list.appendChild(h);
+    var d = document.createElement("div"); d.className = "grid"; g.els = [];
+    g.items.forEach(function (c) {
+      var t = document.createElement("div"); t.className = "tile";
+      t.innerHTML = '<div class="in"><div class="top"><span></span><span></span></div><div class="ur"></div><div class="en"></div></div>';
+      var sp = t.querySelectorAll("span");
+      sp[0].textContent = c.no || "App"; sp[1].textContent = (favs.indexOf(c.yt) >= 0 ? "★ " : "") + (c.eps ? ({ "Full movies": "Movies", "Cartoons": "Cartoons" }[c.tag] || "Episodes") : "");
+      t.querySelector(".ur").textContent = c.ur; t.querySelector(".en").textContent = c.en;
+      d.appendChild(t); g.els.push(t);
+    });
+    list.appendChild(d);
+  });
+  if (s >= secs.length) s = secs.length - 1;
+  if (i >= secs[s].items.length) i = secs[s].items.length - 1;
+  focusTile();
+}
+function focusTile() {
+  var old = document.querySelector(".tile.on"); if (old) old.className = "tile";
+  var t = secs[s].els[i]; t.className = "tile on";
+  var view = $("view").clientHeight, max = Math.max(0, $("list").offsetHeight - view);
+  var y = t.offsetTop + t.offsetHeight / 2 - view / 2;
+  $("list").style.transform = "translateY(" + -Math.max(0, Math.min(max, y)) + "px)";
+}
+function move(k) {
+  var n = secs[s].items.length, col = i % COLS;
+  if (k === "left") { if (col > 0) i--; }
+  else if (k === "right") { if (col < COLS - 1 && i < n - 1) i++; }
+  else if (k === "down") {
+    if (Math.floor(i / COLS) < Math.floor((n - 1) / COLS)) i = Math.min(i + COLS, n - 1);
+    else if (s < secs.length - 1) { s++; i = Math.min(col, secs[s].items.length - 1); }
+  } else if (k === "up") {
+    if (i >= COLS) i -= COLS;
+    else if (s > 0) { s--; n = secs[s].items.length; i = Math.min(Math.floor((n - 1) / COLS) * COLS + col, n - 1); }
+  }
+  focusTile();
+}
+function toggleFav(c) {
+  if (!c || !c.yt) return;
+  var here = secs[s], sel = here.items[i], wasFav = here.cat === "Favourites", p = favs.indexOf(c.yt);
+  if (p >= 0) favs.splice(p, 1); else favs.push(c.yt);
+  try { localStorage.setItem("favs", JSON.stringify(favs)); } catch (e) {}
+  var cat = here.cat; build();
+  // keep the cursor on the same tile after the rows shift
+  secs.forEach(function (g, a) {
+    if (g.cat === cat) { s = a; var b = g.items.indexOf(sel); i = b >= 0 ? b : Math.min(i, g.items.length - 1); }
+  });
+  if (wasFav && !favs.length) { s = 0; i = 0; }
+  focusTile();
+}
+
+/* ---------- player ---------- */
+function open(c) {
+  if (c.store) { if (app) app.openApp(c.store); return; }
+  retries = 0; start(c);
+}
+// asEps: play the channel's episodes instead of its live stream
+function start(c, asEps, asWeb) {
+  if (cur && cur !== c) prev = cur;
+  kill(); cur = c; ep = null; mode = "play"; failed = false; focus = false; vid = ""; wantId = ""; bad = 0;
+  eps = !!(c.eps || asEps); closeGuide(); clearTimeout(zapTimer);
+  try { localStorage.setItem("last", c.yt); } catch (e) {}
+  var my = ++token;
+  $("home").style.display = "none"; $("play").style.display = "block";
+  kill(); say("Opening " + c.en + "…"); showBar();
+  watchdog(my, 30000);
+  var page = c.web || (asWeb && c.backup);
+  if (page && !eps && app) { site = true; $("play").style.background = "transparent"; app.openSite(page, my); return; }
+  if (app) app.resolve((eps && ids[c.yt]) || c.yt, eps, my);
+  else setTimeout(function () { onResolved(my, "", "", "test"); }, 400);
+}
+function watchdog(my, ms) {
+  clearTimeout(watchTimer);
+  watchTimer = setTimeout(function () { if (my === token && mode === "play") fail("This channel is taking too long to start."); }, ms);
+}
+// The app reports whether the broadcaster's own live page started playing
+function onSite(my, ok) {
+  if (my !== token || mode !== "play" || !site) return;
+  if (ok) { clearTimeout(watchTimer); say(""); showBar(); }
+  else if (cur.noeps || cur.backup) fail(cur.en + " is not playing right now.");
+  else start(cur, true);
+}
+/* ---------- full episodes ---------- */
+// Reads the video list out of YouTube's page data, in upload order (newest first)
+function readList(json) {
+  var out = [], seen = {}, len = /^(\d+:)?\d?\d:\d\d$/;
+  function text(o) { return !o ? "" : typeof o === "string" ? o : o.simpleText || o.content || (o.runs || []).map(function (x) { return x.text; }).join(""); }
+  function secs(t) { return t.split(":").reduce(function (a, b) { return a * 60 + +b; }, 0); }
+  function find(o, test) { // first match inside o
+    if (o && typeof o === "object") for (var k in o) { var v = test(k, o[k]) || find(o[k], test); if (v) return v; }
+    return null;
+  }
+  function add(id, title, s) { if (id && title && s && !seen[id]) { seen[id] = 1; out.push({ i: id, t: title, s: s }); } }
+  (function walk(o) {
+    if (!o || typeof o !== "object") return;
+    if (o.lockupViewModel) {
+      var L = o.lockupViewModel;
+      var d = find(L.contentImage, function (k, v) { return typeof v === "string" && len.test(v.trim()) ? v.trim() : null; });
+      add(L.contentId, find(L.metadata, function (k, v) { return k === "title" ? text(v) : null; }), d ? secs(d) : 0);
+      return;
+    }
+    if (typeof o.videoId === "string" && o.title && (o.lengthSeconds || o.lengthText)) {
+      add(o.videoId, text(o.title), +o.lengthSeconds || secs(text(o.lengthText))); return;
+    }
+    for (var k in o) walk(o[k]);
+  })(JSON.parse(json));
+  return out;
+}
+var NOT_EPISODE = /\b(teasers?|promos?|recap|trailer|ost|scenes?|moments?|highlights?|bts|behind the scenes|reviews?|shorts?|clips?|coming soon|show|transmission)\b/i;
+var EPISODE = /\b(?:episode|epi?)\b[\s.:#-]*(\d+)?|قسط/i;
+function wanted(c, title, s) {
+  if (s < (c.min || 20) * 60) return false;
+  if (c.any || c.tag) return true;
+  return EPISODE.test(title) && !NOT_EPISODE.test(title);
+}
+// "Dil Darwaish Mega Episode 09 [Eng Sub]" and "Dil Darwaish Episode 9" are the same episode
+function same(c, e) {
+  var m = !c.any && !c.tag && e.t.match(EPISODE);
+  return m && m[1] ? e.t.slice(0, m.index).toLowerCase().replace(/mega|[^a-z\u0600-\u06ff]/g, "") + "#" + +m[1] : e.i;
+}
+function saved(c) { try { return JSON.parse(localStorage.getItem("eps:" + c.yt) || "[]"); } catch (e) { return []; } }
+// New uploads go on top; older episodes stay in the list so the channel does not run out
+function merge(c, fresh) {
+  var seen = {}, list = fresh.filter(function (e) { return wanted(c, e.t, e.s); }).concat(saved(c)).filter(function (e) {
+    var k = same(c, e); if (seen[k]) return false; seen[k] = 1; return true;
+  }).slice(0, 150);
+  try { localStorage.setItem("eps:" + c.yt, JSON.stringify(list)); } catch (e) {}
+  return list;
+}
+function nextEp() {
+  var list = saved(cur), done = played[cur.yt] || (played[cur.yt] = {});
+  if (ep) done[ep.i] = 1;
+  delete spot[cur.yt];
+  var left = list.filter(function (e) { return !done[e.i]; });
+  if (!left.length) { played[cur.yt] = {}; left = list; }
+  ep = left[0]; vid = ep.i;
+  say("Starting the next episode…"); watchdog(token, 30000);
+  if (player && player.loadVideoById) player.loadVideoById(ep.i); else { wantId = ep.i; make(); }
+  showBar();
+}
+// The app sends the channel's upload list here, at the start and every 10 minutes
+function onList(my, ch, json, err) {
+  if (my !== token || mode !== "play" || !eps) return;
+  if (ch) ids[cur.yt] = ch;
+  var fresh = []; try { if (json) fresh = readList(json); } catch (e) {}
+  var list = merge(cur, fresh);
+  if (ep || player) return; // already playing: new uploads are simply next in line
+  if (!list.length) { onResolved(my, "", ch, err); return; } // could not read the list: play it unsorted
+  var at = spot[cur.yt], done = played[cur.yt] || {};
+  ep = (at && list.filter(function (e) { return e.i === at.i; })[0]) || list.filter(function (e) { return !done[e.i]; })[0] || list[0];
+  vid = wantId = ep.i; make();
+}
+setInterval(function () { if (app && mode === "play" && eps && ep && !failed) app.resolve(ids[cur.yt] || cur.yt, true, token); }, 600000);
+
+function onResolved(my, id, ch, err) {
+  if (my !== token || mode !== "play") return;
+  if (eps && ch) id = "UULF" + ch.slice(2); // the channel's full-length uploads, newest first
+  if (!id && cur.alt && !eps && err !== "net") { start(cur, true); return; }
+  if (!id && cur.backup && err !== "net") { start(cur, false, true); return; }
+  if (!id) { fail(err === "net" ? "No internet connection. Check your TV's Wi‑Fi and try again." : cur.en + " is not live right now."); return; }
+  if (!eps) vid = id;
+  wantId = id; make();
+}
+function onYouTubeIframeAPIReady() { apiReady = true; if (wantId) make(); }
+function loadApi() {
+  if (window.YT && YT.Player) return;
+  var x = document.createElement("script"); x.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(x);
+}
+function make() {
+  if (!apiReady) { loadApi(); return; }
+  var my = token, id = wantId; wantId = "";
+  kill();
+  var d = document.createElement("div"); d.id = "yt"; $("stage").appendChild(d);
+  player = new YT.Player("yt", {
+    width: "100%", height: "100%", videoId: eps && !ep ? undefined : id,
+    playerVars: { listType: eps && !ep ? "playlist" : undefined, list: eps && !ep ? id : undefined, start: ep && spot[cur.yt] ? spot[cur.yt].s : undefined, autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, origin: location.origin },
+    events: {
+      onReady: function (e) { if (my === token) e.target.playVideo(); },
+      onStateChange: function (e) {
+        if (my !== token) return;
+        if (e.data === 1 && eps && ep) bad = 0;
+        if (e.data === 1 && eps && !ep) {
+          bad = 0;
+          var name = ""; try { vid = player.getVideoData().video_id || ""; name = player.getVideoData().title || ""; } catch (x) {}
+          var len = player.getDuration();
+          if (len > 0 && (name ? !wanted(cur, name, len) : len < (cur.min || 20) * 60)) { say("Finding the next one…"); watchdog(my, 60000); player.nextVideo(); return; } // skip teasers
+        }
+        if (e.data === 1) { clearTimeout(watchTimer); say(""); failed = false; retries = 0; showBar(); }
+        if (e.data === 2) showBar();
+        if (e.data === 3) watchdog(my, 30000);
+        if (e.data === 0 && ep) nextEp();
+        if (e.data === 0 && !eps) { if (retries++ < 2) start(cur); else fail("The live stream has ended."); }
+      },
+      onError: function () {
+        if (my !== token) return;
+        if (eps && bad++ < 15) { if (ep) nextEp(); else player.nextVideo(); return; }
+        if (cur.alt && !eps) { start(cur, true); return; }
+        if (cur.backup) { start(cur, false, true); return; }
+        fail(cur.en + " plays only in the YouTube app. Press OK to open it there.", true);
+      }
+    }
+  });
+}
+function kill() {
+  // remember the place in an unfinished episode, to carry on from there
+  if (player && ep && cur) { try { var at = Math.floor(player.getCurrentTime()); if (at > 30) spot[cur.yt] = { i: ep.i, s: at }; } catch (e) {} }
+  if (player) { try { player.destroy(); } catch (e) {} player = null; } $("stage").innerHTML = "";
+  if (site) { site = false; $("play").style.background = "#000"; if (app) app.closeSite(); }
+}
+function say(t) { $("msg").textContent = t; }
+function fail(t, preferYt) {
+  clearTimeout(watchTimer); failed = true; focus = true; closeGuide(); kill(); say(t); showBar();
+  act = preferYt ? 1 : 0; drawActs();
+}
+function paused() { try { return player && player.getPlayerState() === 2; } catch (e) { return false; } }
+function showBar() {
+  var shown = $("bar").style.display === "flex";
+  $("bnum").textContent = cur.no; $("bur").textContent = cur.ur; $("ben").textContent = cur.en;
+  $("btag").textContent = ep ? ep.t : eps ? (cur.tag || "Full episodes") + ", back to back" : "Live";
+  $("bar").style.display = "flex"; if (!shown) act = 0; drawActs();
+  clearTimeout(barTimer);
+  barTimer = setTimeout(function () { if (!failed && (player || site) && !paused()) hideBar(); }, 5000);
+}
+function hideBar() { focus = false; $("bar").style.display = "none"; }
+function drawActs() {
+  acts = [
+    failed ? ["Try again", function () { retries = 0; start(cur); }]
+           : site ? ["Reload", function () { start(cur); }]
+           : [paused() ? "Play" : "Pause", function () { if (player && player.playVideo) paused() ? player.playVideo() : player.pauseVideo(); }],
+    ["Open in YouTube", function () { if (app) { kill(); failed = true; say("Opened in the YouTube app."); app.openYouTube(vid, cur.yt); drawActs(); } }],
+    [favs.indexOf(cur.yt) >= 0 ? "★ Remove favourite" : "☆ Add favourite", function () { toggleFav(cur); }]
+  ];
+  if (cur.noeps) acts.splice(1, 1);
+  if (eps && !failed) acts.splice(1, 0, ["Next", function () { if (player && player.nextVideo) { if (ep) nextEp(); else { say("Finding the next one…"); player.nextVideo(); } } }]);
+  var box = $("acts"); box.innerHTML = "";
+  if (!focus) { box.innerHTML = '<div class="act" style="background:none">OK for options</div>'; return; }
+  acts.forEach(function (a, n) {
+    var e = document.createElement("div"); e.className = "act" + (n === act ? " on" : ""); e.textContent = a[0]; box.appendChild(e);
+  });
+}
+// Flick through channels: the name changes at once, the picture loads when you stop
+var zapTo = null;
+function zap(d) {
+  var c = all[(all.indexOf(zapTo || cur) + d + all.length) % all.length], was = zapTo;
+  if (!was) { token++; clearTimeout(watchTimer); kill(); failed = false; focus = false; }
+  zapTo = c; clearTimeout(barTimer);
+  $("bnum").textContent = c.no; $("bur").textContent = c.ur; $("ben").textContent = c.en; $("btag").textContent = c.eps ? (c.tag || "Full episodes") + ", back to back" : c.alt ? "" : "Live";
+  $("bar").style.display = "flex"; $("acts").innerHTML = ""; say("");
+  clearTimeout(zapTimer); zapTimer = setTimeout(function () { retries = 0; var t = zapTo; zapTo = null; start(t); }, 600);
+}
+/* Channel list over the picture */
+function openGuide() {
+  hideBar(); g = all.indexOf(cur); var b = $("rows"); b.innerHTML = "";
+  all.forEach(function (c) { var e = document.createElement("div"), n = document.createElement("b"); n.textContent = c.no; e.appendChild(n); e.appendChild(document.createTextNode(c.en)); b.appendChild(e); });
+  $("guide").style.display = "block"; moveGuide(0);
+}
+function moveGuide(d) {
+  g = (g + d + all.length) % all.length; var k = $("rows").children;
+  for (var n = 0; n < k.length; n++) k[n].className = n === g ? "row on" : "row";
+  var h = $("guide").clientHeight, y = k[g].offsetTop + k[g].offsetHeight / 2 - h / 2;
+  $("rows").style.transform = "translateY(" + -Math.max(0, Math.min($("rows").offsetHeight - h, y)) + "px)";
+}
+function closeGuide() { g = -1; $("guide").style.display = "none"; }
+function goHome() {
+  token++; clearTimeout(watchTimer); clearTimeout(barTimer); clearTimeout(zapTimer); if (zapTo) { cur = zapTo; zapTo = null; } closeGuide(); hideBar(); kill(); mode = "home";
+  $("play").style.display = "none"; $("home").style.display = "block";
+  // put the cursor on the channel that was playing
+  if (secs[s].items[i] !== cur) secs.forEach(function (g, a) {
+    var b = g.items.indexOf(cur); if (b >= 0 && g.cat !== "Favourites") { s = a; i = b; }
+  });
+  build();
+}
+
+/* ---------- remote ---------- */
+function digit(d) {
+  dialed = (dialed + d).slice(-2); $("dial").textContent = dialed; $("dial").style.display = "block";
+  clearTimeout(dialTimer);
+  dialTimer = setTimeout(function () {
+    var c = all[parseInt(dialed, 10) - 1]; dialed = ""; $("dial").style.display = "none"; if (c) open(c);
+  }, 1500);
+}
+function key(k) {
+  if (/^\d$/.test(k)) return digit(k);
+  if (mode === "home") {
+    if (k === "ok") open(secs[s].items[i]);
+    else if (k === "fav") toggleFav(secs[s].items[i]);
+    else move(k);
+    return;
+  }
+  if (g >= 0) {
+    if (k === "up" || k === "down") moveGuide(k === "up" ? -1 : 1);
+    else if (k === "ok") { var c = all[g]; closeGuide(); if (c !== cur || failed) open(c); }
+    else if (k === "right") closeGuide();
+    return;
+  }
+  if (k === "up" || k === "chdown") zap(-1);
+  else if (k === "down" || k === "chup") zap(1);
+  else if (zapTo) return;
+  else if (k === "fav") { toggleFav(cur); showBar(); }
+  else if (k === "pp") { showBar(); acts[0][1](); }
+  else if (focus && (k === "left" || k === "right")) { act = Math.max(0, Math.min(acts.length - 1, act + (k === "left" ? -1 : 1))); showBar(); }
+  else if (k === "left") openGuide();
+  else if (k === "right") { if (prev) open(prev); }
+  else if (k === "ok" && !focus) { focus = true; act = 0; showBar(); }
+  else if (k === "ok") { var f = acts[act][1]; f(); if (mode === "play") showBar(); }
+}
+// Called by the app for the Back button. Returns true if handled here.
+function onBack() {
+  if (mode !== "play") return false;
+  if (g >= 0) { closeGuide(); return true; }
+  if (focus && !failed && !paused()) hideBar(); else goHome();
+  return true;
+}
+function onAppPause() { if (mode === "play") { token++; clearTimeout(zapTimer); if (zapTo) { cur = zapTo; zapTo = null; } clearTimeout(watchTimer); kill(); } }
+function onAppResume() { if (mode === "play" && !failed) start(cur); }
+
+// Keyboard support, for trying the page on a computer
+document.addEventListener("keydown", function (e) {
+  if (app) return;
+  var m = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "ok", f: "fav" }[e.key];
+  if (e.key === "Escape") onBack(); else if (m || /^\d$/.test(e.key)) key(m || e.key);
+});
+function tick() { var d = new Date(), h = d.getHours(), m = d.getMinutes(); $("clock").textContent = (h % 12 || 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " AM" : " PM"); }
+tick(); setInterval(tick, 10000);
+build(); window.addEventListener("resize", focusTile);
+if (app) {
+  loadApi();
+  // like a cable box: come on with the last channel already playing
+  var last = null; try { last = localStorage.getItem("last"); } catch (e) {}
+  open(all.filter(function (c) { return c.yt === last; })[0] || all[0]);
+}
+</script>
+</body>
+</html>
