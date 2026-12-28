@@ -54,6 +54,38 @@ footer b{color:#f4efdf;font-weight:500}
 .row b{width:2.6rem;font-weight:500;color:#a9c9b8}
 .row.on,.row.on b{background:#f5b82e;color:#1d1503}
 #dial{position:absolute;top:2rem;right:3rem;font-size:3.5rem;font-weight:700;color:#f5b82e;background:rgba(8,38,30,.95);padding:.4rem 1.3rem;border-radius:.5rem;display:none}
+
+/* ---------- phones and tablets ---------- */
+html.touch{font-size:16px}
+.touch body{cursor:auto;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.touch #band{height:.5rem;background-size:1rem .5rem,1rem .5rem,auto}
+.touch header{height:3.5rem;padding:0 1rem}
+.touch header h1{font-size:1.35rem}
+.touch #clock,.touch footer,.touch #dial,.touch #shield{display:none!important}
+.touch #view{top:4rem;bottom:0;overflow-y:auto}
+.touch #list{padding:.25rem 1rem 2rem;transform:none!important}
+.touch .tile{width:50%;height:7.2rem}
+.touch .tile:active .in,.touch .row:active,.touch .act:active{background:#f5b82e;color:#1d1503}
+.touch #play{flex-direction:column}
+.touch #msg{top:0;height:56.25vw;display:flex;align-items:center;justify-content:center;font-size:1.05rem;padding:0 2rem;pointer-events:none}
+.touch #stage{position:relative;flex:none;height:56.25vw}
+.touch #bar{position:static;display:block!important;flex:none;padding:.75rem 1rem;background:#0c3127}
+.touch #bnum{font-size:1.8rem;min-width:2.4rem;margin-right:.75rem}
+.touch #bur{font-size:1.15rem;line-height:2.1rem}
+.touch #ben{font-size:1.05rem}
+.touch #bar .who>div:last-child{padding-right:0}
+.touch #acts{flex-wrap:wrap;margin:.5rem -.25rem 0}
+.touch .act{margin:.25rem;padding:.7rem 1rem;font-size:.95rem}
+.touch #guide{position:static;display:block!important;flex:1;width:auto;min-height:0;overflow-y:auto;background:#08261e}
+.touch #rows{padding:.5rem 0 1rem;transform:none!important}
+.touch .row{margin:0 .5rem;padding:0 .75rem;font-size:1.05rem}
+@media (orientation:landscape){
+  .touch .tile{width:25%}
+  .touch #stage{position:absolute;height:100%}
+  .touch #msg{height:70%}
+  .touch #bar,.touch #guide{display:none!important}
+  .touch.failed #bar{display:block!important;position:absolute}
+}
 </style>
 </head>
 <body>
@@ -74,7 +106,7 @@ footer b{color:#f4efdf;font-weight:500}
 <div id="dial"></div>
 <script src="channels.js"></script>
 <script>
-var COLS = 5, $ = function (i) { return document.getElementById(i); };
+var touch = false, COLS = 5, $ = function (i) { return document.getElementById(i); };
 var app = window.Android || null;
 var all = [], favs = [], secs = [], s = 0, i = 0;
 var mode = "home", cur = null, token = 0, player = null, apiReady = false, wantId = "", vid = "";
@@ -87,6 +119,29 @@ var prev = null, focus = false, g = -1, zapTimer, eps = false, site = false, bad
   CHANNELS.forEach(function (g) { g.items.forEach(function (c) { if (c.yt) { c.no = ++n; all.push(c); } }); });
   try { favs = JSON.parse(localStorage.getItem("favs") || "[]"); } catch (e) { favs = []; }
 })();
+
+/* ---------- touch ---------- */
+function setTouch(on) { touch = on; document.documentElement.classList.toggle("touch", on); }
+// tap = run it, hold = second action
+function onTap(e, tap, hold) {
+  var timer, held = false;
+  e.addEventListener("touchstart", function () { held = false; if (hold) timer = setTimeout(function () { held = true; hold(); }, 550); }, { passive: true });
+  ["touchmove", "touchend", "touchcancel"].forEach(function (n) { e.addEventListener(n, function () { clearTimeout(timer); }, { passive: true }); });
+  e.addEventListener("click", function () { if (touch && !held) tap(); });
+}
+function rows() {
+  var b = $("rows"); b.innerHTML = "";
+  all.forEach(function (c) {
+    var e = document.createElement("div"), n = document.createElement("b"); e.className = "row"; n.textContent = c.no;
+    e.appendChild(n); e.appendChild(document.createTextNode(c.en)); b.appendChild(e);
+    onTap(e, function () { if (c !== cur || failed) open(c); });
+  });
+}
+function touchRows() {
+  if ($("rows").children.length !== all.length) rows();
+  var k = $("rows").children, at = all.indexOf(cur);
+  for (var n = 0; n < k.length; n++) k[n].className = n === at ? "row on" : "row";
+}
 
 /* ---------- home ---------- */
 function build() {
@@ -104,6 +159,7 @@ function build() {
       var sp = t.querySelectorAll("span");
       sp[0].textContent = c.no || "App"; sp[1].textContent = (favs.indexOf(c.yt) >= 0 ? "★ " : "") + (c.eps ? ({ "Full movies": "Movies", "Cartoons": "Cartoons" }[c.tag] || "Episodes") : "");
       t.querySelector(".ur").textContent = c.ur; t.querySelector(".en").textContent = c.en;
+      onTap(t, function () { open(c); }, function () { toggleFav(c); });
       d.appendChild(t); g.els.push(t);
     });
     list.appendChild(d);
@@ -114,6 +170,7 @@ function build() {
 }
 function focusTile() {
   var old = document.querySelector(".tile.on"); if (old) old.className = "tile";
+  if (touch) return;
   var t = secs[s].els[i]; t.className = "tile on";
   var view = $("view").clientHeight, max = Math.max(0, $("list").offsetHeight - view);
   var y = t.offsetTop + t.offsetHeight / 2 - view / 2;
@@ -158,7 +215,8 @@ function start(c, asEps, asWeb) {
   eps = !!(c.eps || asEps); closeGuide(); clearTimeout(zapTimer);
   try { localStorage.setItem("last", c.yt); } catch (e) {}
   var my = ++token;
-  $("home").style.display = "none"; $("play").style.display = "block";
+  $("home").style.display = "none"; $("play").style.display = touch ? "flex" : "block";
+  if (touch) touchRows();
   kill(); say("Opening " + c.en + "…"); showBar();
   watchdog(my, 30000);
   var page = c.web || (asWeb && c.backup);
@@ -270,7 +328,7 @@ function make() {
   var d = document.createElement("div"); d.id = "yt"; $("stage").appendChild(d);
   player = new YT.Player("yt", {
     width: "100%", height: "100%", videoId: eps && !ep ? undefined : id,
-    playerVars: { listType: eps && !ep ? "playlist" : undefined, list: eps && !ep ? id : undefined, start: ep && spot[cur.yt] ? spot[cur.yt].s : undefined, autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, origin: location.origin },
+    playerVars: { listType: eps && !ep ? "playlist" : undefined, list: eps && !ep ? id : undefined, start: ep && spot[cur.yt] ? spot[cur.yt].s : undefined, autoplay: 1, controls: touch ? 1 : 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, origin: location.origin },
     events: {
       onReady: function (e) { if (my === token) e.target.playVideo(); },
       onStateChange: function (e) {
@@ -293,7 +351,7 @@ function make() {
         if (eps && bad++ < 15) { if (ep) nextEp(); else player.nextVideo(); return; }
         if (cur.alt && !eps) { start(cur, true); return; }
         if (cur.backup) { start(cur, false, true); return; }
-        fail(cur.en + " plays only in the YouTube app. Press OK to open it there.", true);
+        fail(cur.en + " plays only in the YouTube app. " + (touch ? "Tap Open in YouTube below." : "Press OK to open it there."), true);
       }
     }
   });
@@ -329,10 +387,15 @@ function drawActs() {
   ];
   if (cur.noeps) acts.splice(1, 1);
   if (eps && !failed) acts.splice(1, 0, ["Next", function () { if (player && player.nextVideo) { if (ep) nextEp(); else { say("Finding the next one…"); player.nextVideo(); } } }]);
+  document.documentElement.classList.toggle("failed", failed);
+  if (touch) {
+    if (!failed && !site) acts.shift(); // YouTube's own controls have play and pause
+    if (!failed) acts.unshift(["Full screen", function () { if (app) app.fullScreen(true); }]);
+  }
   var box = $("acts"); box.innerHTML = "";
-  if (!focus) { box.innerHTML = '<div class="act" style="background:none">OK for options</div>'; return; }
+  if (!focus && !touch) { box.innerHTML = '<div class="act" style="background:none">OK for options</div>'; return; }
   acts.forEach(function (a, n) {
-    var e = document.createElement("div"); e.className = "act" + (n === act ? " on" : ""); e.textContent = a[0]; box.appendChild(e);
+    var e = document.createElement("div"); e.className = "act" + (n === act && !touch ? " on" : ""); onTap(e, function () { a[1](); if (mode === "play") showBar(); }); e.textContent = a[0]; box.appendChild(e);
   });
 }
 // Flick through channels: the name changes at once, the picture loads when you stop
@@ -347,8 +410,7 @@ function zap(d) {
 }
 /* Channel list over the picture */
 function openGuide() {
-  hideBar(); g = all.indexOf(cur); var b = $("rows"); b.innerHTML = "";
-  all.forEach(function (c) { var e = document.createElement("div"), n = document.createElement("b"); n.textContent = c.no; e.appendChild(n); e.appendChild(document.createTextNode(c.en)); b.appendChild(e); });
+  hideBar(); g = all.indexOf(cur); rows();
   $("guide").style.display = "block"; moveGuide(0);
 }
 function moveGuide(d) {
@@ -377,6 +439,8 @@ function digit(d) {
   }, 1500);
 }
 function key(k) {
+  // a remote on a box that looks like a phone: go back to the TV layout
+  if (touch) { setTouch(false); if (mode === "play") start(cur); else build(); return; }
   if (/^\d$/.test(k)) return digit(k);
   if (mode === "home") {
     if (k === "ok") open(secs[s].items[i]);
@@ -404,6 +468,7 @@ function key(k) {
 // Called by the app for the Back button. Returns true if handled here.
 function onBack() {
   if (mode !== "play") return false;
+  if (touch) { if (window.innerWidth > window.innerHeight) app.fullScreen(false); else goHome(); return true; }
   if (g >= 0) { closeGuide(); return true; }
   if (focus && !failed && !paused()) hideBar(); else goHome();
   return true;
@@ -419,12 +484,13 @@ document.addEventListener("keydown", function (e) {
 });
 function tick() { var d = new Date(), h = d.getHours(), m = d.getMinutes(); $("clock").textContent = (h % 12 || 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " AM" : " PM"); }
 tick(); setInterval(tick, 10000);
+setTouch(!!(app && app.isTouch && app.isTouch()));
 build(); window.addEventListener("resize", focusTile);
 if (app) {
   loadApi();
-  // like a cable box: come on with the last channel already playing
+  // like a cable box (not on phones, to save mobile data): come on with the last channel already playing
   var last = null; try { last = localStorage.getItem("last"); } catch (e) {}
-  open(all.filter(function (c) { return c.yt === last; })[0] || all[0]);
+  if (!touch) open(all.filter(function (c) { return c.yt === last; })[0] || all[0]);
 }
 </script>
 </body>

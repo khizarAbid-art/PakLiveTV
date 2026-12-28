@@ -1,15 +1,20 @@
 package pk.livetv.app;
 
 import android.app.Activity;
+import android.app.UiModeManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.DisplayCutout;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -67,11 +72,15 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private WebView web, site;
     private boolean okDown, okLong;
+    private volatile boolean tv;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        UiModeManager modes = (UiModeManager) getSystemService(UI_MODE_SERVICE);
+        tv = (modes != null && modes.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION)
+                || getPackageManager().hasSystemFeature("android.software.leanback");
         try {
             web = new WebView(this);
         } catch (RuntimeException e) {
@@ -81,8 +90,6 @@ public class MainActivity extends Activity {
             return;
         }
         web.setBackgroundColor(Color.TRANSPARENT); // a broadcaster page can play underneath
-        web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -98,7 +105,25 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         root.addView(web);
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            // keep clear of the status bar, navigation bar and camera cut-out
+            int l = in.getSystemWindowInsetLeft(), t = in.getSystemWindowInsetTop();
+            int r = in.getSystemWindowInsetRight(), b = in.getSystemWindowInsetBottom();
+            if (Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) {
+                DisplayCutout c = in.getDisplayCutout();
+                l = Math.max(l, c.getSafeInsetLeft());
+                t = Math.max(t, c.getSafeInsetTop());
+                r = Math.max(r, c.getSafeInsetRight());
+                b = Math.max(b, c.getSafeInsetBottom());
+            }
+            v.setPadding(l, t, r, b);
+            return in;
+        });
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) root.post(this::placeSite);
+        });
         setContentView(root);
+        showBars();
         try {
             String html = new String(readAll(getAssets().open("index.html")), "UTF-8");
             String channels = new String(readAll(getAssets().open("channels.js")), "UTF-8");
@@ -107,6 +132,30 @@ public class MainActivity extends Activity {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** Full picture on a TV and on a phone held sideways; normal phone bars when upright. */
+    private void showBars() {
+        boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        root.setSystemUiVisibility(tv || wide
+                ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                : View.SYSTEM_UI_FLAG_VISIBLE);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (root != null) showBars();
+    }
+
+    /** On an upright phone a broadcaster's page sits in the video area at the top. */
+    private void placeSite() {
+        if (site == null) return;
+        int w = root.getWidth() - root.getPaddingLeft() - root.getPaddingRight();
+        int h = root.getHeight() - root.getPaddingTop() - root.getPaddingBottom();
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                !tv && h > w ? w * 9 / 16 : FrameLayout.LayoutParams.MATCH_PARENT);
+        site.setLayoutParams(p);
     }
 
     private void js(String code) {
@@ -206,6 +255,7 @@ public class MainActivity extends Activity {
             }
         });
         root.addView(v, 0);
+        placeSite();
         v.loadUrl(url);
         pollSite(v, token, 20);
     }
@@ -346,6 +396,21 @@ public class MainActivity extends Activity {
         public void openSite(String url, int token) {
             if (url == null || !url.matches("https://[\\w./-]+")) return;
             runOnUiThread(() -> MainActivity.this.openSite(url, token));
+        }
+
+        @JavascriptInterface
+        public boolean isTouch() {
+            return !tv;
+        }
+
+        @JavascriptInterface
+        public void fullScreen(boolean on) {
+            runOnUiThread(() -> {
+                setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                // afterwards follow the phone again
+                if (!on) ui.postDelayed(() -> setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER), 3000);
+            });
         }
 
         @JavascriptInterface
