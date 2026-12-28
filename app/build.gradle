@@ -10,6 +10,16 @@ android {
         versionCode((findProperty('build') ?: '1') as Integer)
         versionName "1.${findProperty('build') ?: '1'}"
     }
+    if (findProperty('keystore')) {
+        signingConfigs {
+            debug {
+                storeFile file(findProperty('keystore'))
+                storePassword 'android'
+                keyAlias 'app'
+                keyPassword 'android'
+            }
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8

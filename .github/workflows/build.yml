@@ -20,11 +20,15 @@ jobs:
       - name: Keep the same signing key between builds
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: signing-key-v1
+          path: ~/signing/app.keystore
+          key: signing-key-v2
+      - name: Make the signing key the first time
+        run: |
+          mkdir -p ~/signing
+          [ -f ~/signing/app.keystore ] || keytool -genkeypair -keystore ~/signing/app.keystore -storepass android -keypass android -alias app -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Pak Live TV"
       - name: Build the APK
         run: |
-          gradle --no-daemon -Pbuild=${{ github.run_number }} :app:assembleDebug
+          gradle --no-daemon -Pbuild=${{ github.run_number }} -Pkeystore=$HOME/signing/app.keystore :app:assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk PakLiveTV.apk
       - name: Publish the APK under Releases
         env:
