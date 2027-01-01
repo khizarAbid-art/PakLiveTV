@@ -1,0 +1,35 @@
+# Installs the newest released APK on virtual Android TVs and takes pictures of it. Run by hand.
+name: Test on virtual TVs
+on: workflow_dispatch
+jobs:
+  tv:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 30, 34]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Get the APK from the same link people use
+        run: |
+          curl -fL -o PakLiveTV.apk https://github.com/${{ github.repository }}/releases/latest/download/PakLiveTV.apk
+          sha256sum PakLiveTV.apk
+          $(ls -d $ANDROID_HOME/build-tools/*/ | tail -1)apksigner verify --verbose --min-sdk-version 21 PakLiveTV.apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          disable-animations: true
+          script: bash test/tv.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tv-${{ matrix.api }}
+          path: shots
