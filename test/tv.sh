@@ -1,7 +1,7 @@
 #!/bin/bash
 mkdir -p shots
 adb shell getprop ro.build.version.release
-echo "INSTALL: $(adb install -r PakLiveTV.apk 2>&1 | tail -3)"
+echo "INSTALL: $(adb install -r PakLiveTV.apk 2>&1 | tr "\n" " ")"
 adb logcat -c
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
 adb shell am start -W -n pk.livetv.app/.MainActivity

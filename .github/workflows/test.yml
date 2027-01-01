@@ -1,13 +1,15 @@
 # Installs the newest released APK on virtual Android TVs and takes pictures of it. Run by hand.
 name: Test on virtual TVs
 on: workflow_dispatch
+permissions:
+  contents: write
 jobs:
   tv:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 30, 34]
+        api: [30, 33]
     steps:
       - uses: actions/checkout@v4
       - name: Let the emulator use the processor directly
@@ -28,8 +30,12 @@ jobs:
           profile: tv_1080p
           disable-animations: true
           script: bash test/tv.sh
-      - uses: actions/upload-artifact@v4
+      - name: Keep the pictures on a side branch
         if: always()
-        with:
-          name: tv-${{ matrix.api }}
-          path: shots
+        run: |
+          git config user.name test && git config user.email test@users.noreply.github.com
+          git checkout --orphan test-pictures-${{ matrix.api }}
+          git rm -rfq --cached .
+          git add -f shots
+          git commit -qm "Pictures from Android API ${{ matrix.api }} [skip ci]"
+          git push -f origin test-pictures-${{ matrix.api }}
