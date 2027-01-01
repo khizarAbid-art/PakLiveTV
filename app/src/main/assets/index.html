@@ -230,6 +230,7 @@ function watchdog(my, ms) {
 }
 // The app reports whether the broadcaster's own live page started playing
 function onSite(my, ok) {
+  console.log("PAK site " + (cur && cur.en) + " " + ok);
   if (my !== token || mode !== "play" || !site) return;
   if (ok) { clearTimeout(watchTimer); say(""); showBar(); }
   else if (cur.noeps || cur.backup) fail(cur.en + " is not playing right now.");
@@ -295,10 +296,12 @@ function nextEp() {
 }
 // The app sends the channel's upload list here, at the start and every 10 minutes
 function onList(my, ch, json, err) {
+  console.log("PAK list " + [cur && cur.en, ch, (json || "").length, err].join("|"));
   if (my !== token || mode !== "play" || !eps) return;
   if (ch) ids[cur.yt] = ch;
   var fresh = []; try { if (json) fresh = readList(json); } catch (e) {}
   var list = merge(cur, fresh);
+  console.log("PAK episodes " + fresh.length + " videos read, " + list.length + " kept: " + (list[0] ? list[0].t : ""));
   if (ep || player) return; // already playing: new uploads are simply next in line
   if (!list.length) { onResolved(my, "", ch, err); return; } // could not read the list: play it unsorted
   var at = spot[cur.yt], done = played[cur.yt] || {};
@@ -308,6 +311,7 @@ function onList(my, ch, json, err) {
 setInterval(function () { if (app && mode === "play" && eps && ep && !failed) app.resolve(ids[cur.yt] || cur.yt, true, token); }, 600000);
 
 function onResolved(my, id, ch, err) {
+  console.log("PAK found " + [cur && cur.en, id, ch, err].join("|"));
   if (my !== token || mode !== "play") return;
   if (eps && ch) id = "UULF" + ch.slice(2); // the channel's full-length uploads, newest first
   if (!id && cur.alt && !eps && err !== "net") { start(cur, true); return; }
@@ -332,6 +336,7 @@ function make() {
     events: {
       onReady: function (e) { if (my === token) e.target.playVideo(); },
       onStateChange: function (e) {
+        console.log("PAK state " + cur.en + " " + e.data);
         if (my !== token) return;
         if (e.data === 1 && eps && ep) bad = 0;
         if (e.data === 1 && eps && !ep) {
@@ -346,7 +351,8 @@ function make() {
         if (e.data === 0 && ep) nextEp();
         if (e.data === 0 && !eps) { if (retries++ < 2) start(cur); else fail("The live stream has ended."); }
       },
-      onError: function () {
+      onError: function (e) {
+        console.log("PAK error " + cur.en + " " + (e && e.data));
         if (my !== token) return;
         if (eps && bad++ < 15) { if (ep) nextEp(); else player.nextVideo(); return; }
         if (cur.alt && !eps) { start(cur, true); return; }
