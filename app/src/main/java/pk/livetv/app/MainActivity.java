@@ -80,7 +80,8 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         UiModeManager modes = (UiModeManager) getSystemService(UI_MODE_SERVICE);
         tv = (modes != null && modes.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION)
-                || getPackageManager().hasSystemFeature("android.software.leanback");
+                || getPackageManager().hasSystemFeature("android.software.leanback")
+                || !getPackageManager().hasSystemFeature("android.hardware.touchscreen");
         try {
             web = new WebView(this);
         } catch (RuntimeException e) {
@@ -317,7 +318,10 @@ public class MainActivity extends Activity {
         String page = fetch(channelPath(handle) + "/live");
         // a scheduled or abandoned stream has a page too, but is not on air
         if (page.contains("\"isLiveNow\":false") && !page.contains("\"isLiveNow\":true")) return "";
-        return first(page, CANONICAL, DETAILS);
+        String id = first(page, CANONICAL, DETAILS);
+        // YouTube is asking this internet connection to sign in: that is not the same as being off air
+        if (id.isEmpty() && page.contains("\"status\":\"LOGIN_REQUIRED\"")) throw new SecurityException();
+        return id;
     }
 
     private boolean launchInstalled(String name) {
@@ -367,6 +371,8 @@ public class MainActivity extends Activity {
                     }
                 } catch (FileNotFoundException e) {
                     id = ""; // the page is gone
+                } catch (SecurityException e) {
+                    err = "signin";
                 } catch (IOException e) {
                     err = "net";
                 }

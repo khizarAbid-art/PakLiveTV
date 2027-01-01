@@ -316,7 +316,9 @@ function onResolved(my, id, ch, err) {
   if (eps && ch) id = "UULF" + ch.slice(2); // the channel's full-length uploads, newest first
   if (!id && cur.alt && !eps && err !== "net") { start(cur, true); return; }
   if (!id && cur.backup && err !== "net") { start(cur, false, true); return; }
-  if (!id) { fail(err === "net" ? "No internet connection. Check your TV's Wi‑Fi and try again." : cur.en + " is not live right now."); return; }
+  if (!id) { fail(err === "net" ? "No internet connection. Check your TV's Wi‑Fi and try again." :
+    err === "signin" ? "YouTube is asking this connection to sign in. " + (touch ? "Tap Open in YouTube below." : "Press OK to watch " + cur.en + " in the YouTube app.") :
+    cur.en + " is not live right now.", err === "signin"); return; }
   if (!eps) vid = id;
   wantId = id; make();
 }
@@ -354,7 +356,7 @@ function make() {
       onError: function (e) {
         console.log("PAK error " + cur.en + " " + (e && e.data));
         if (my !== token) return;
-        if (eps && bad++ < 15) { if (ep) nextEp(); else player.nextVideo(); return; }
+        if (eps && bad++ < 4) { if (ep) nextEp(); else player.nextVideo(); return; }
         if (cur.alt && !eps) { start(cur, true); return; }
         if (cur.backup) { start(cur, false, true); return; }
         fail(cur.en + " plays only in the YouTube app. " + (touch ? "Tap Open in YouTube below." : "Press OK to open it there."), true);
