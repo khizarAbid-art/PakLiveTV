@@ -1,0 +1,16 @@
+# Shows what YouTube answers for a few channels. Run by hand when channels stop being found.
+name: Check channel lookup
+on: workflow_dispatch
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+          for h in geonews ArynewsTvofficial GTVNewsHD ARYDigitalasia aljazeeraenglish BBCUrdu; do
+            echo "ZZ == $h $(curl -sL -A "$UA" -H 'Accept-Language: en' -o p.html -w '%{http_code} %{url_effective} %{size_download}' https://www.youtube.com/@$h/live)"
+            echo "ZZ canonical: $(grep -oE '<link rel="canonical"[^>]*>' p.html | head -2 | tr '\n' ' ')"
+            echo "ZZ live flags: $(grep -oE '"(isLiveNow|isLive|isLiveContent|isUpcoming)":(true|false)' p.html | sort | uniq -c | tr '\n' ' ')"
+            echo "ZZ player: $(grep -oE '"playabilityStatus":\{"status":"[A-Z_]+"(,"reason":"[^"]*")?' p.html | head -1)"
+            echo "ZZ embed: $(grep -oE '"playableInEmbed":(true|false)' p.html | sort | uniq -c | tr '\n' ' ') details: $(grep -oE '"videoDetails":\{"videoId":"[^"]+"' p.html | head -1) title: $(grep -oE '<title>[^<]*' p.html | head -1)"
+          done
